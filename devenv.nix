@@ -8,7 +8,25 @@
 
 {
   # https://devenv.sh/packages/
-  packages = with pkgs; [ git ];
+  packages = with pkgs; [
+      pkg-config
+      wayland
+      libxkbcommon
+      vulkan-loader
+      fontconfig
+      git
+    ];
+  
+    env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (with pkgs; [
+      wayland
+      libxkbcommon
+      vulkan-loader
+      fontconfig
+      xorg.libX11
+      xorg.libXcursor
+      xorg.libXi
+      xorg.libXrandr
+    ]);
 
   # https://devenv.sh/languages/
   languages.rust = {
