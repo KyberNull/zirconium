@@ -1,6 +1,9 @@
-[package]
-name = "zirconium"
-version = "0.1.0"
-edition = "2024"
+# Root Cargo.toml
+[workspace]
+resolver = "3"
+members = [
+    "crates/*", # Automatically includes any crate placed inside a 'crates' folder
+]
 
-[dependencies]
+[workspace.dependencies]
+iced = "0.14"
