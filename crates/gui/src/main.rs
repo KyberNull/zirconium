@@ -29,4 +29,30 @@ impl App {
             status,
         }
     }
+
+    fn update(&mut self, message: Message) {
+        match message {
+            Message::Edit(action) => {
+                let is_edit = action.is_edit();
+                self.content.perform(action);
+
+                if is_edit {
+                    self.doc.dirty = true;
+                    self.status = "Unsaved".to_string();
+                }
+            }
+            Message::Save => {
+                self.doc.content = self.content.text();
+
+                match self.doc.save() {
+                    Ok(()) => {
+                        self.status = "Saved".to_string();
+                    }
+                    Err(err) => {
+                        self.status = format!("Save failed: {err}");
+                    }
+                }
+            }
+        }
+    }
 }
