@@ -19,7 +19,11 @@ enum Message {
 
 impl App {
     fn new() -> Self {
-        let doc = Document::open(FILE_PATH).expect("failed to open initial file");
+        let doc = Document::open(FILE_PATH).unwrap_or_else(|_| Document {
+            path: FILE_PATH.into(),
+            content: String::new(),
+            dirty: false,
+        });
         let content = text_editor::Content::with_text(&doc.content);
         let status = "Loaded".to_string();
 
