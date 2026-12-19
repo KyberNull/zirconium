@@ -55,4 +55,26 @@ impl App {
             }
         }
     }
+
+    fn view(&self) -> Element<'_, Message> {
+        let top_bar = row![
+            text(self.doc.path.display().to_string()).width(Length::Fill),
+            text(&self.status),
+            button("Save").on_press(Message::Save),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center);
+
+        let editor = text_editor(&self.content)
+            .on_action(Message::Edit)
+            .height(Length::Fill);
+
+        column![top_bar, editor].spacing(8).padding(12).into()
+    }
+}
+
+fn main() -> iced::Result {
+    iced::application(App::new, App::update, App::view)
+        .title("Zirconium")
+        .run()
 }
