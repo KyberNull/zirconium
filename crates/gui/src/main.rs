@@ -1,5 +1,6 @@
-use iced::widget::{button, column, row, text, text_editor};
+use iced::widget::{button, column, row, scrollable, text, text_editor};
 use iced::{Alignment, Element, Length};
+use std::path::PathBuf;
 use vault::Document;
 
 // Point this to a real file that already exists on your machine
@@ -9,12 +10,14 @@ struct App {
     doc: Document,
     content: text_editor::Content,
     status: String,
+    files: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
 enum Message {
     Edit(text_editor::Action),
     Save,
+    SelectFile(PathBuf),
 }
 
 impl App {
@@ -26,11 +29,13 @@ impl App {
         });
         let content = text_editor::Content::with_text(&doc.content);
         let status = "Loaded".to_string();
+        let files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
 
         Self {
             doc,
             content,
             status,
+            files,
         }
     }
 
@@ -57,10 +62,41 @@ impl App {
                     }
                 }
             }
+            Message::SelectFile(path) => {
+                if self.doc.dirty {
+                    self.status = "Unsaved changes — save before switching".to_string();
+                    return;
+                }
+
+                match Document::open(&path) {
+                    Ok(doc) => {
+                        self.content = text_editor::Content::with_text(&doc.content);
+                        self.doc = doc;
+                        self.status = format!("Opened {}", path.display());
+                    }
+                    Err(err) => {
+                        self.status = format!("Failed to open {}: {err}", path.display());
+                    }
+                }
+            }
         }
     }
 
     fn view(&self) -> Element<'_, Message> {
+        let sidebar_items = self.files.iter().fold(column![].spacing(4), |col, path| {
+            let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("?");
+
+            col.push(
+                button(text(label))
+                    .width(Length::Fill)
+                    .on_press(Message::SelectFile(path.clone())),
+            )
+        });
+
+        let sidebar = scrollable(sidebar_items)
+            .width(Length::Fixed(200.0))
+            .height(Length::Fill);
+
         let top_bar = row![
             text(self.doc.path.display().to_string()).width(Length::Fill),
             text(&self.status),
@@ -73,7 +109,16 @@ impl App {
             .on_action(Message::Edit)
             .height(Length::Fill);
 
-        column![top_bar, editor].spacing(8).padding(12).into()
+        let editor_pane = column![top_bar, editor]
+            .spacing(8)
+            .width(Length::Fill)
+            .height(Length::Fill);
+
+        row![sidebar, editor_pane]
+            .spacing(12)
+            .padding(12)
+            .height(Length::Fill)
+            .into()
     }
 }
 
