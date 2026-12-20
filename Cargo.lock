@@ -2980,6 +2980,9 @@ dependencies = [
 [[package]]
 name = "vault"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "version_check"
