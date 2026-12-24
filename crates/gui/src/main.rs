@@ -86,21 +86,40 @@ impl App {
 
     fn view(&self) -> Element<'_, Message> {
         let sidebar_items = self.files.iter().fold(column![].spacing(4), |col, path| {
-            let label = path.file_name().and_then(|n| n.to_str()).unwrap_or("?");
+            let is_active = path == &self.doc.path;
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("?");
 
-            col.push(
-                button(text(label))
-                    .width(Length::Fill)
-                    .on_press(Message::SelectFile(path.clone())),
-            )
+            let label = if is_active && self.doc.dirty {
+                format!("{name} *")
+            } else {
+                name.to_string()
+            };
+
+            let btn = button(text(label))
+                .width(Length::Fill)
+                .on_press(Message::SelectFile(path.clone()));
+
+            let btn = if is_active {
+                btn.style(button::primary)
+            } else {
+                btn.style(button::text)
+            };
+
+            col.push(btn)
         });
 
         let sidebar = scrollable(sidebar_items)
             .width(Length::Fixed(200.0))
             .height(Length::Fill);
 
+        let title = if self.doc.dirty {
+            format!("{} *", self.doc.path.display())
+        } else {
+            self.doc.path.display().to_string()
+        };
+
         let top_bar = row![
-            text(self.doc.path.display().to_string()).width(Length::Fill),
+            text(title).width(Length::Fill),
             text(&self.status),
             button("Save").on_press(Message::Save),
         ]
