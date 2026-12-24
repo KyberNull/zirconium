@@ -1,3 +1,5 @@
+use iced::Subscription;
+use iced::keyboard::{self, Key};
 use iced::widget::{button, column, row, scrollable, text, text_editor};
 use iced::{Alignment, Element, Length};
 use std::path::PathBuf;
@@ -120,10 +122,31 @@ impl App {
             .height(Length::Fill)
             .into()
     }
+
+    fn subscription(&self) -> Subscription<Message> {
+        keyboard::listen().filter_map(handle_key)
+    }
+}
+
+// Handle keyboard shortcuts
+fn handle_key(event: keyboard::Event) -> Option<Message> {
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return None;
+    };
+
+    if !modifiers.command() {
+        return None;
+    }
+
+    match key.as_ref() {
+        Key::Character("s") | Key::Character("S") => Some(Message::Save),
+        _ => None,
+    }
 }
 
 fn main() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .title("Zirconium")
+        .subscription(App::subscription)
         .run()
 }
