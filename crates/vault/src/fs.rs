@@ -18,7 +18,7 @@ pub fn list_markdown_files(dir: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
+fn normalize_note_filename(name: &str) -> io::Result<String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err(io::Error::new(
@@ -44,6 +44,12 @@ pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
         ));
     }
 
+    Ok(filename)
+}
+
+pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
+    let filename = normalize_note_filename(name)?;
+
     let path = dir.as_ref().join(filename);
     fs::OpenOptions::new()
         .write(true)
@@ -51,6 +57,37 @@ pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
         .open(&path)?;
 
     Ok(path)
+}
+
+pub fn rename_note(old_path: impl AsRef<Path>, new_name: &str) -> io::Result<PathBuf> {
+    let old_path = old_path.as_ref();
+    if old_path.extension().is_none_or(|ext| ext != "md") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "only .md files can be renamed",
+        ));
+    }
+
+    let filename = normalize_note_filename(new_name)?;
+    let parent = old_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let new_path = parent.join(filename);
+
+    if new_path == old_path {
+        return Ok(new_path);
+    }
+
+    if new_path.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "a note with that name already exists",
+        ));
+    }
+
+    fs::rename(old_path, &new_path)?;
+    Ok(new_path)
 }
 
 pub fn delete_note(path: impl AsRef<Path>) -> io::Result<()> {
@@ -130,6 +167,38 @@ mod tests {
         let err = delete_note(&txt).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
         assert!(txt.exists());
+
+        Ok(())
+    }
+
+    #[test]
+    fn rename_note_renames_and_refuses_overwrite() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+
+        let original = create_note(root, "alpha")?;
+        fs::write(&original, "hello")?;
+        let existing = create_note(root, "beta")?;
+
+        let renamed = rename_note(&original, "gamma")?;
+        assert_eq!(renamed, root.join("gamma.md"));
+        assert!(!original.exists());
+        assert_eq!(fs::read_to_string(&renamed)?, "hello");
+
+        let noop = rename_note(&renamed, "gamma")?;
+        assert_eq!(noop, renamed);
+
+        let conflict = rename_note(&renamed, "beta").unwrap_err();
+        assert_eq!(conflict.kind(), io::ErrorKind::AlreadyExists);
+        assert!(renamed.exists());
+        assert!(existing.exists());
+        assert_eq!(fs::read_to_string(&existing)?, "");
+
+        let traversal = rename_note(&renamed, "../escape").unwrap_err();
+        assert_eq!(traversal.kind(), io::ErrorKind::InvalidInput);
+
+        let nested = rename_note(&renamed, "sub/note").unwrap_err();
+        assert_eq!(nested.kind(), io::ErrorKind::InvalidInput);
 
         Ok(())
     }
