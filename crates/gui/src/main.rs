@@ -15,6 +15,7 @@ struct App {
     files: Vec<PathBuf>,
     new_note_name: String,
     confirm_delete: Option<PathBuf>,
+    renaming: Option<(PathBuf, String)>,
 }
 
 #[derive(Debug, Clone)]
@@ -26,6 +27,10 @@ enum Message {
     CreateNote,
     DeleteNote(PathBuf),
     CancelDelete,
+    StartRename(PathBuf),
+    RenameInputChanged(String),
+    ConfirmRename,
+    CancelRename,
 }
 
 impl App {
@@ -46,6 +51,7 @@ impl App {
             files,
             new_note_name: String::new(),
             confirm_delete: None,
+            renaming: None,
         }
     }
 
@@ -74,6 +80,7 @@ impl App {
             }
             Message::SelectFile(path) => {
                 self.confirm_delete = None;
+                self.renaming = None;
 
                 if self.doc.dirty {
                     self.status = "Unsaved changes — save before switching".to_string();
@@ -97,6 +104,7 @@ impl App {
             Message::CreateNote => match vault::create_note(".", &self.new_note_name) {
                 Ok(path) => {
                     self.confirm_delete = None;
+                    self.renaming = None;
                     self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
                     self.new_note_name.clear();
 
@@ -135,13 +143,17 @@ impl App {
 
                 match vault::delete_note(&path) {
                     Ok(()) => {
+                        if self.renaming.as_ref().is_some_and(|(p, _)| p == &path) {
+                            self.renaming = None;
+                        }
                         self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
 
                         if path == self.doc.path {
                             if let Some(next_path) = self.files.first().cloned() {
                                 match Document::open(&next_path) {
                                     Ok(doc) => {
-                                        self.content = text_editor::Content::with_text(&doc.content);
+                                        self.content =
+                                            text_editor::Content::with_text(&doc.content);
                                         self.doc = doc;
                                         self.status = format!("Deleted {}", path.display());
                                     }
@@ -177,6 +189,45 @@ impl App {
                     }
                 }
             }
+            Message::StartRename(path) => {
+                self.confirm_delete = None;
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                self.renaming = Some((path, stem));
+            }
+            Message::RenameInputChanged(name) => {
+                if let Some((_, draft)) = &mut self.renaming {
+                    *draft = name;
+                }
+            }
+            Message::CancelRename => {
+                self.renaming = None;
+            }
+            Message::ConfirmRename => {
+                let Some((old_path, new_name)) = self.renaming.clone() else {
+                    return;
+                };
+
+                match vault::rename_note(&old_path, &new_name) {
+                    Ok(new_path) => {
+                        self.renaming = None;
+                        self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
+
+                        if old_path == self.doc.path {
+                            self.doc.path = new_path.clone();
+                        }
+
+                        self.status =
+                            format!("Renamed {} -> {}", old_path.display(), new_path.display());
+                    }
+                    Err(err) => {
+                        self.status = format!("Rename failed: {err}");
+                    }
+                }
+            }
         }
     }
 
@@ -201,7 +252,23 @@ impl App {
                 btn.style(button::text)
             };
 
-            let row_content = if self.confirm_delete.as_ref() == Some(path) {
+            let row_content = if let Some((_, draft)) = self
+                .renaming
+                .as_ref()
+                .filter(|(renaming_path, _)| renaming_path == path)
+            {
+                row![
+                    text_input("New name...", draft)
+                        .on_input(Message::RenameInputChanged)
+                        .on_submit(Message::ConfirmRename),
+                    button(text("ok"))
+                        .style(button::primary)
+                        .on_press(Message::ConfirmRename),
+                    button(text("x"))
+                        .style(button::text)
+                        .on_press(Message::CancelRename),
+                ]
+            } else if self.confirm_delete.as_ref() == Some(path) {
                 row![
                     btn,
                     button(text("Confirm?"))
@@ -214,6 +281,9 @@ impl App {
             } else {
                 row![
                     btn,
+                    button(text("r"))
+                        .style(button::text)
+                        .on_press(Message::StartRename(path.clone())),
                     button(text("x"))
                         .style(button::text)
                         .on_press(Message::DeleteNote(path.clone())),
@@ -231,13 +301,10 @@ impl App {
         ]
         .spacing(4);
 
-        let sidebar = column![
-            new_note_row,
-            scrollable(sidebar_items).height(Length::Fill),
-        ]
-        .spacing(8)
-        .width(Length::Fixed(200.0))
-        .height(Length::Fill);
+        let sidebar = column![new_note_row, scrollable(sidebar_items).height(Length::Fill),]
+            .spacing(8)
+            .width(Length::Fixed(200.0))
+            .height(Length::Fill);
 
         let title = if self.doc.dirty {
             format!("{} *", self.doc.path.display())
