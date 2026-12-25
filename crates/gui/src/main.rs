@@ -1,6 +1,6 @@
 use iced::Subscription;
 use iced::keyboard::{self, Key};
-use iced::widget::{button, column, row, scrollable, text, text_editor};
+use iced::widget::{button, column, row, scrollable, text, text_editor, text_input};
 use iced::{Alignment, Element, Length};
 use std::path::PathBuf;
 use vault::Document;
@@ -13,6 +13,7 @@ struct App {
     content: text_editor::Content,
     status: String,
     files: Vec<PathBuf>,
+    new_note_name: String,
 }
 
 #[derive(Debug, Clone)]
@@ -20,6 +21,8 @@ enum Message {
     Edit(text_editor::Action),
     Save,
     SelectFile(PathBuf),
+    NewNoteNameChanged(String), // iced uses a controlled input model, text_input widget does not own its own text buffer.
+    CreateNote,
 }
 
 impl App {
@@ -38,6 +41,7 @@ impl App {
             content,
             status,
             files,
+            new_note_name: String::new(),
         }
     }
 
@@ -81,6 +85,34 @@ impl App {
                     }
                 }
             }
+            Message::NewNoteNameChanged(name) => {
+                self.new_note_name = name;
+            }
+            Message::CreateNote => match vault::create_note(".", &self.new_note_name) {
+                Ok(path) => {
+                    self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
+                    self.new_note_name.clear();
+
+                    if self.doc.dirty {
+                        self.status =
+                            format!("Created {} (save current note to switch)", path.display());
+                    } else {
+                        match Document::open(&path) {
+                            Ok(doc) => {
+                                self.content = text_editor::Content::with_text(&doc.content);
+                                self.doc = doc;
+                                self.status = format!("Created {}", path.display());
+                            }
+                            Err(err) => {
+                                self.status = format!("Failed to open {}: {err}", path.display());
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    self.status = format!("Create failed: {err}");
+                }
+            },
         }
     }
 
@@ -108,9 +140,21 @@ impl App {
             col.push(btn)
         });
 
-        let sidebar = scrollable(sidebar_items)
-            .width(Length::Fixed(200.0))
-            .height(Length::Fill);
+        let new_note_row = row![
+            text_input("New note...", &self.new_note_name)
+                .on_input(Message::NewNoteNameChanged)
+                .on_submit(Message::CreateNote),
+            button("+").on_press(Message::CreateNote),
+        ]
+        .spacing(4);
+
+        let sidebar = column![
+            new_note_row,
+            scrollable(sidebar_items).height(Length::Fill),
+        ]
+        .spacing(8)
+        .width(Length::Fixed(200.0))
+        .height(Length::Fill);
 
         let title = if self.doc.dirty {
             format!("{} *", self.doc.path.display())
