@@ -53,6 +53,18 @@ pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+pub fn delete_note(path: impl AsRef<Path>) -> io::Result<()> {
+    let path = path.as_ref();
+    if path.extension().is_none_or(|ext| ext != "md") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "only .md files can be deleted",
+        ));
+    }
+
+    fs::remove_file(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +110,26 @@ mod tests {
 
         let nested_err = create_note(root, "foo/bar").unwrap_err();
         assert_eq!(nested_err.kind(), io::ErrorKind::InvalidInput);
+
+        Ok(())
+    }
+
+    #[test]
+    fn delete_note_removes_md_and_rejects_other_extensions() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+
+        let note = create_note(root, "temp")?;
+        assert!(note.exists());
+
+        delete_note(&note)?;
+        assert!(!note.exists());
+
+        let txt = root.join("keep.txt");
+        fs::write(&txt, "do not delete")?;
+        let err = delete_note(&txt).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert!(txt.exists());
 
         Ok(())
     }
