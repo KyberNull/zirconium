@@ -203,6 +203,7 @@ fn handle_key(event: keyboard::Event) -> Option<Message> {
 
     match key.as_ref() {
         Key::Character("s") | Key::Character("S") => Some(Message::Save),
+        Key::Character("n") | Key::Character("N") => Some(Message::CreateNote),
         _ => None,
     }
 }
