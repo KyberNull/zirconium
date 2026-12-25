@@ -18,6 +18,30 @@ pub fn list_markdown_files(dir: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "note name cannot be empty",
+        ));
+    }
+
+    let filename = if trimmed.ends_with(".md") {
+        trimmed.to_string()
+    } else {
+        format!("{trimmed}.md")
+    };
+
+    let path = dir.as_ref().join(filename);
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -39,6 +63,24 @@ mod tests {
         assert_eq!(markdown_files.len(), 2);
         assert_eq!(markdown_files[0].file_name().unwrap(), "test1.md");
         assert_eq!(markdown_files[1].file_name().unwrap(), "test3.md");
+
+        Ok(())
+    }
+
+    #[test]
+    fn create_note_creates_and_refuses_overwrite() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+
+        let path = create_note(root, "scratch")?;
+        assert_eq!(path, root.join("scratch.md"));
+        assert!(path.exists());
+
+        let err = create_note(root, "scratch.md").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+
+        let empty_err = create_note(root, "   ").unwrap_err();
+        assert_eq!(empty_err.kind(), io::ErrorKind::InvalidInput);
 
         Ok(())
     }
