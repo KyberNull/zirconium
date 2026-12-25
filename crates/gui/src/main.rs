@@ -14,6 +14,7 @@ struct App {
     status: String,
     files: Vec<PathBuf>,
     new_note_name: String,
+    confirm_delete: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -23,6 +24,8 @@ enum Message {
     SelectFile(PathBuf),
     NewNoteNameChanged(String), // iced uses a controlled input model, text_input widget does not own its own text buffer.
     CreateNote,
+    DeleteNote(PathBuf),
+    CancelDelete,
 }
 
 impl App {
@@ -42,6 +45,7 @@ impl App {
             status,
             files,
             new_note_name: String::new(),
+            confirm_delete: None,
         }
     }
 
@@ -69,6 +73,8 @@ impl App {
                 }
             }
             Message::SelectFile(path) => {
+                self.confirm_delete = None;
+
                 if self.doc.dirty {
                     self.status = "Unsaved changes — save before switching".to_string();
                     return;
@@ -90,6 +96,7 @@ impl App {
             }
             Message::CreateNote => match vault::create_note(".", &self.new_note_name) {
                 Ok(path) => {
+                    self.confirm_delete = None;
                     self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
                     self.new_note_name.clear();
 
@@ -113,6 +120,63 @@ impl App {
                     self.status = format!("Create failed: {err}");
                 }
             },
+            Message::CancelDelete => {
+                self.confirm_delete = None;
+                self.status = "Delete cancelled".to_string();
+            }
+            Message::DeleteNote(path) => {
+                if self.confirm_delete.as_ref() != Some(&path) {
+                    self.confirm_delete = Some(path.clone());
+                    self.status = format!("Click Confirm? to delete {}", path.display());
+                    return;
+                }
+
+                self.confirm_delete = None;
+
+                match vault::delete_note(&path) {
+                    Ok(()) => {
+                        self.files = vault::list_markdown_files(".").unwrap_or_else(|_| Vec::new());
+
+                        if path == self.doc.path {
+                            if let Some(next_path) = self.files.first().cloned() {
+                                match Document::open(&next_path) {
+                                    Ok(doc) => {
+                                        self.content = text_editor::Content::with_text(&doc.content);
+                                        self.doc = doc;
+                                        self.status = format!("Deleted {}", path.display());
+                                    }
+                                    Err(err) => {
+                                        self.doc = Document {
+                                            path: FILE_PATH.into(),
+                                            content: String::new(),
+                                            dirty: false,
+                                        };
+                                        self.content = text_editor::Content::new();
+                                        self.status = format!(
+                                            "Deleted {}, failed to open {}: {err}",
+                                            path.display(),
+                                            next_path.display()
+                                        );
+                                    }
+                                }
+                            } else {
+                                self.doc = Document {
+                                    path: FILE_PATH.into(),
+                                    content: String::new(),
+                                    dirty: false,
+                                };
+                                self.content = text_editor::Content::new();
+                                self.status = format!("Deleted {}", path.display());
+                            }
+                        } else {
+                            self.status = format!("Deleted {}", path.display());
+                        }
+                    }
+                    Err(err) => {
+                        self.status = format!("Delete failed: {err}");
+                    }
+                }
+            }
         }
     }
 
@@ -137,7 +201,26 @@ impl App {
                 btn.style(button::text)
             };
 
-            col.push(btn)
+            let row_content = if self.confirm_delete.as_ref() == Some(path) {
+                row![
+                    btn,
+                    button(text("Confirm?"))
+                        .style(button::danger)
+                        .on_press(Message::DeleteNote(path.clone())),
+                    button(text("Cancel"))
+                        .style(button::text)
+                        .on_press(Message::CancelDelete),
+                ]
+            } else {
+                row![
+                    btn,
+                    button(text("x"))
+                        .style(button::text)
+                        .on_press(Message::DeleteNote(path.clone())),
+                ]
+            };
+
+            col.push(row_content.spacing(4).align_y(Alignment::Center))
         });
 
         let new_note_row = row![
