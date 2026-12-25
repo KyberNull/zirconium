@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 pub fn list_markdown_files(dir: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
@@ -32,6 +32,17 @@ pub fn create_note(dir: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
     } else {
         format!("{trimmed}.md")
     };
+
+    let mut components = Path::new(&filename).components();
+    if !matches!(
+        (components.next(), components.next()),
+        (Some(Component::Normal(_)), None)
+    ) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "note name must be a plain filename without path separators",
+        ));
+    }
 
     let path = dir.as_ref().join(filename);
     fs::OpenOptions::new()
@@ -81,6 +92,12 @@ mod tests {
 
         let empty_err = create_note(root, "   ").unwrap_err();
         assert_eq!(empty_err.kind(), io::ErrorKind::InvalidInput);
+
+        let traversal_err = create_note(root, "../outside").unwrap_err();
+        assert_eq!(traversal_err.kind(), io::ErrorKind::InvalidInput);
+
+        let nested_err = create_note(root, "foo/bar").unwrap_err();
+        assert_eq!(nested_err.kind(), io::ErrorKind::InvalidInput);
 
         Ok(())
     }
