@@ -31,6 +31,13 @@ pub const TEXT_FAINT: Color = color!(0x666666); // --text-faint
 
 // hsl(258, 88%, 66%) ≈ #8a5cf5
 pub const ACCENT: Color = color!(0x8a5cf5); // --interactive-accent
+pub const ACCENT_TEXT: Color = color!(0xa68af9); // --text-accent
+pub const ACCENT_TINT: Color = Color {
+    r: 0.541,
+    g: 0.361,
+    b: 0.961,
+    a: 0.14,
+}; // tag pill background
 pub const ACCENT_SELECTION: Color = Color {
     r: 0.541,
     g: 0.361,
@@ -40,6 +47,13 @@ pub const ACCENT_SELECTION: Color = Color {
 
 pub const DANGER: Color = color!(0xfb464c); // --background-modifier-error
 pub const DANGER_HOVER: Color = color!(0xff6166);
+
+pub const MODAL_BACKDROP: Color = Color {
+    r: 0.0,
+    g: 0.0,
+    b: 0.0,
+    a: 0.58,
+};
 
 pub fn app_theme() -> Theme {
     Theme::custom(
@@ -107,6 +121,33 @@ pub fn editor_backdrop(_theme: &Theme) -> container::Style {
     }
 }
 
+pub fn tag_pill_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(ACCENT_TINT.into()),
+        border: border::rounded(999),
+        ..Default::default()
+    }
+}
+
+pub fn code_block_container(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(BG_PRIMARY_ALT.into()),
+        border: border::Border {
+            color: BORDER,
+            width: 1.0,
+            radius: 6.0.into(),
+        },
+        ..Default::default()
+    }
+}
+
+pub fn quote_bar(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(ACCENT.into()),
+        ..Default::default()
+    }
+}
+
 pub fn status_pill_container(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(BG_SECONDARY.into()),
@@ -122,6 +163,35 @@ pub fn status_pill_container(_theme: &Theme) -> container::Style {
         },
         shadow: Shadow::default(),
         snap: true,
+        ..Default::default()
+    }
+}
+
+pub fn modal_backdrop(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(MODAL_BACKDROP.into()),
+        ..Default::default()
+    }
+}
+
+pub fn modal_card(_theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(BG_SECONDARY.into()),
+        border: border::Border {
+            color: BORDER_HOVER,
+            width: 1.0,
+            radius: 12.0.into(),
+        },
+        shadow: Shadow {
+            color: Color {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.45,
+            },
+            offset: iced::Vector::new(0.0, 12.0),
+            blur_radius: 32.0,
+        },
         ..Default::default()
     }
 }
@@ -143,8 +213,7 @@ pub fn tab_divider(_theme: &Theme) -> container::Style {
 pub fn nav_item(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
         let background = match (active, status) {
-            (true, _) => Some(BG_HOVER.into()),
-            (false, button::Status::Hovered) => Some(BG_HOVER.into()),
+            (true, _) | (false, button::Status::Hovered) => Some(BG_HOVER.into()),
             (false, button::Status::Pressed) => Some(BG_ACTIVE.into()),
             _ => None,
         };
@@ -232,6 +301,28 @@ pub fn icon_btn(danger_hover: bool) -> impl Fn(&Theme, button::Status) -> button
     }
 }
 
+pub fn toggle_btn(enabled: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_theme, status| {
+        let background = match (enabled, status) {
+            (true, button::Status::Hovered) => ACCENT_TEXT,
+            (true, _) => ACCENT,
+            (false, button::Status::Hovered) => BORDER_HOVER,
+            (false, _) => BG_FORM_FIELD,
+        };
+
+        button::Style {
+            background: Some(background.into()),
+            text_color: if enabled { Color::WHITE } else { TEXT_MUTED },
+            border: border::Border {
+                color: if enabled { ACCENT } else { BORDER_HOVER },
+                width: 1.0,
+                radius: 999.into(),
+            },
+            ..Default::default()
+        }
+    }
+}
+
 pub fn ribbon_btn(_theme: &Theme, status: button::Status) -> button::Style {
     let (background, text_color) = match status {
         button::Status::Hovered => (Some(BG_HOVER.into()), TEXT_NORMAL),
@@ -258,6 +349,20 @@ pub fn quiet_btn(_theme: &Theme, status: button::Status) -> button::Style {
         background,
         text_color,
         border: border::rounded(4),
+        ..Default::default()
+    }
+}
+
+pub fn chip_remove_btn(_theme: &Theme, status: button::Status) -> button::Style {
+    let text_color = match status {
+        button::Status::Hovered | button::Status::Pressed => Color::WHITE,
+        _ => ACCENT_TEXT,
+    };
+
+    button::Style {
+        background: None,
+        text_color,
+        border: border::rounded(999),
         ..Default::default()
     }
 }
